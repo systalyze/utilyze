@@ -14,16 +14,22 @@ func TestPollRejectsOutOfRangeDeviceID(t *testing.T) {
 	s := &Sampler{handle: samplerHandle(unsafe.Pointer(&handle)), metricCount: 1}
 	oldPoll := utlzSamplerPoll
 	t.Cleanup(func() { utlzSamplerPoll = oldPoll })
-	utlzSamplerPoll = func(samplerHandle, int32, []float64, int32, *int32, *int32, *int32) int32 { return 0 }
+	utlzSamplerPoll = func(samplerHandle, int32, []float64, int32, *int32, *int32, *int32) int32 {
+		t.Error("native poll called for an invalid device ID")
+		return 0
+	}
 	ids := []int{-1}
 	if strconv.IntSize > 32 {
 		tooLarge := int64(math.MaxInt32) + 1
 		ids = append(ids, int(tooLarge))
 	}
 	for _, id := range ids {
-		_, err := s.Poll(id)
+		snapshot, err := s.Poll(id)
 		if err == nil || !strings.Contains(err.Error(), "invalid device ID") {
 			t.Errorf("Poll(%d) error = %v; want invalid device ID", id, err)
+		}
+		if snapshot != (Snapshot{}) {
+			t.Errorf("Poll(%d) snapshot = %+v; want empty snapshot", id, snapshot)
 		}
 	}
 }
@@ -51,11 +57,11 @@ func TestPollPreservesSamplerStateErrorsForInvalidID(t *testing.T) {
 	var handle byte
 	for _, tc := range []struct {
 		name    string
-		sampler Sampler
+		sampler *Sampler
 		want    error
 	}{
-		{"uninitialized", Sampler{}, ErrSamplerNotInitialized},
-		{"no metrics", Sampler{handle: samplerHandle(unsafe.Pointer(&handle))}, ErrSamplerNoMetrics},
+		{"uninitialized", &Sampler{}, ErrSamplerNotInitialized},
+		{"no metrics", &Sampler{handle: samplerHandle(unsafe.Pointer(&handle))}, ErrSamplerNoMetrics},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := tc.sampler.Poll(-1)
