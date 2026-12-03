@@ -115,6 +115,9 @@ func (s *Sampler) Poll(deviceId int) (Snapshot, error) {
 	if s.metricCount == 0 {
 		return Snapshot{}, ErrSamplerNoMetrics
 	}
+	if deviceId < 0 || deviceId > math.MaxInt32 {
+		return Snapshot{}, fmt.Errorf("invalid device ID %d: must be between 0 and %d", deviceId, math.MaxInt32)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
